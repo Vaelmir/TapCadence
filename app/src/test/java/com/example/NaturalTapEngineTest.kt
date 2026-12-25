@@ -130,6 +130,14 @@ class NaturalTapEngineTest {
       "acme/TapCadence",
       com.example.update.AppUpdateManager.normalizeRepoSlug("https://github.com/acme/TapCadence.git/"),
     )
+    assertEquals(
+      "Vaelmir/TapCadence",
+      com.example.update.AppUpdateManager.normalizeRepoSlug("https://github.com/Vaelmir/TapCadence/releases?tag=v1.0#top"),
+    )
+    assertEquals(
+      "https://github.com/Vaelmir/TapCadence/releases",
+      com.example.update.AppUpdateManager.releasesPageUrlFor("https://github.com/Vaelmir/TapCadence/releases"),
+    )
     assertTrue(com.example.update.AppUpdateManager.isNewerVersion("v1.2.0", "1.0"))
     assertTrue(com.example.update.AppUpdateManager.isNewerVersion("2.0.1", "2.0.0"))
     assertEquals(false, com.example.update.AppUpdateManager.isNewerVersion("1.0.0", "1.0"))

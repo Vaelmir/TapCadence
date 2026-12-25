@@ -6,6 +6,7 @@ import android.net.Uri
 import com.example.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -21,6 +22,7 @@ data class ReleaseInfo(
   val releasePageUrl: String,
   val directApkUrl: String?,
   val apkFileName: String?,
+  val isPreRelease: Boolean = false,
 ) {
   val downloadUrl: String
     get() = directApkUrl ?: releasePageUrl
@@ -48,7 +50,7 @@ class AppUpdateManager(private val context: Context) {
     val slug = prefs.getString(KEY_REPO_SLUG, DEFAULT_REPO_SLUG)?.trim().orEmpty()
       .ifBlank { DEFAULT_REPO_SLUG }
     val autoCheck = prefs.getBoolean(KEY_AUTO_CHECK, true)
-    return UpdatePreferences(repoSlug = slug, autoCheckEnabled = autoCheck)
+    return UpdatePreferences(repoSlug = normalizeRepoSlug(slug), autoCheckEnabled = autoCheck)
   }
 
   fun savePreferences(repoSlug: String, autoCheckEnabled: Boolean) {
@@ -67,85 +69,131 @@ class AppUpdateManager(private val context: Context) {
       return@withContext UpdateCheckState.Error("Use GitHub format: owner/repository")
     }
 
-    val endpoint = "https://api.github.com/repos/$slug/releases/latest"
-    var connection: HttpURLConnection? = null
     try {
-      connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+      // 1) Try standard /releases/latest first.
+      val latestResponse = fetchUrl("https://api.github.com/repos/$slug/releases/latest")
+      val releaseJson: JSONObject? = when {
+        latestResponse.code in 200..299 && latestResponse.body != null -> {
+          JSONObject(latestResponse.body)
+        }
+        latestResponse.code == HttpURLConnection.HTTP_NOT_FOUND -> {
+          // 2) Fallback to /releases list so pre-releases are also detected (GitHub returns 404 on /latest for pre-releases).
+          val listResponse = fetchUrl("https://api.github.com/repos/$slug/releases?per_page=10")
+          when {
+            listResponse.code in 200..299 && listResponse.body != null -> {
+              pickLatestNonDraftRelease(JSONArray(listResponse.body))
+            }
+            listResponse.code == HttpURLConnection.HTTP_NOT_FOUND -> {
+              return@withContext UpdateCheckState.Error(
+                "Repository or releases not reachable at github.com/$slug/releases (make sure the repo is public and has a published release).",
+              )
+            }
+            else -> {
+              return@withContext UpdateCheckState.Error("GitHub returned HTTP ${listResponse.code}")
+            }
+          }
+        }
+        latestResponse.code == 403 -> {
+          return@withContext UpdateCheckState.Error("GitHub API rate limit reached. Try again later or open Releases below.")
+        }
+        else -> {
+          return@withContext UpdateCheckState.Error("GitHub returned HTTP ${latestResponse.code}")
+        }
+      }
+
+      if (releaseJson == null) {
+        return@withContext UpdateCheckState.Error(
+          "No published releases found yet at github.com/$slug/releases.",
+        )
+      }
+
+      parseReleaseObject(releaseJson)
+    } catch (e: Exception) {
+      UpdateCheckState.Error(e.localizedMessage ?: "Unable to reach GitHub Releases")
+    }
+  }
+
+  private fun parseReleaseObject(json: JSONObject): UpdateCheckState {
+    val tag = json.optString("tag_name").trim()
+    if (tag.isEmpty()) {
+      return UpdateCheckState.Error("Latest release has no version tag")
+    }
+
+    val releasePageUrl = json.optString("html_url").trim()
+    if (!isSafeHttpsUrl(releasePageUrl)) {
+      return UpdateCheckState.Error("Release URL is missing or invalid")
+    }
+
+    var directApkUrl: String? = null
+    var apkFileName: String? = null
+    val assets = json.optJSONArray("assets")
+    if (assets != null) {
+      for (i in 0 until assets.length()) {
+        val asset = assets.optJSONObject(i) ?: continue
+        val name = asset.optString("name")
+        val url = asset.optString("browser_download_url")
+        if (name.endsWith(".apk", ignoreCase = true) && isSafeHttpsUrl(url)) {
+          directApkUrl = url
+          apkFileName = name
+          break
+        }
+      }
+    }
+
+    val displayVer = cleanVersion(tag)
+    val currentVer = cleanVersion(BuildConfig.VERSION_NAME)
+    if (!isNewerVersion(candidate = displayVer, current = currentVer)) {
+      return UpdateCheckState.UpToDate(
+        currentVersion = currentVer,
+        checkedAtMs = System.currentTimeMillis(),
+      )
+    }
+
+    val title = json.optString("name").trim().ifEmpty { "TapCadence v$displayVer" }
+    val rawNotes = json.optString("body").trim()
+    val notes = if (rawNotes.length > 260) rawNotes.take(257) + "..." else rawNotes
+    val publishedAt = json.optString("published_at").take(10)
+    val isPreRelease = json.optBoolean("prerelease", false)
+
+    return UpdateCheckState.UpdateAvailable(
+      ReleaseInfo(
+        tagName = tag,
+        displayVersion = displayVer,
+        title = title,
+        notes = notes,
+        publishedAt = publishedAt,
+        releasePageUrl = releasePageUrl,
+        directApkUrl = directApkUrl,
+        apkFileName = apkFileName,
+        isPreRelease = isPreRelease,
+      ),
+    )
+  }
+
+  private fun fetchUrl(urlString: String): HttpResult {
+    var connection: HttpURLConnection? = null
+    return try {
+      connection = (URL(urlString).openConnection() as HttpURLConnection).apply {
         requestMethod = "GET"
+        instanceFollowRedirects = true
         connectTimeout = 8_000
         readTimeout = 8_000
         setRequestProperty("Accept", "application/vnd.github+json")
         setRequestProperty("User-Agent", "TapCadence/${BuildConfig.VERSION_NAME}")
       }
-
       val code = connection.responseCode
-      if (code == HttpURLConnection.HTTP_NOT_FOUND) {
-        return@withContext UpdateCheckState.Error("No published releases found for $slug")
+      val body = if (code in 200..299) {
+        BufferedReader(InputStreamReader(connection.inputStream)).use { it.readText() }
+      } else {
+        null
       }
-      if (code !in 200..299) {
-        return@withContext UpdateCheckState.Error("Update server returned HTTP $code")
-      }
-
-      val body = BufferedReader(InputStreamReader(connection.inputStream)).use { it.readText() }
-      val json = JSONObject(body)
-      val tag = json.optString("tag_name").trim()
-      if (tag.isEmpty()) {
-        return@withContext UpdateCheckState.Error("Latest release has no version tag")
-      }
-
-      val releasePageUrl = json.optString("html_url").trim()
-      if (!isSafeHttpsUrl(releasePageUrl)) {
-        return@withContext UpdateCheckState.Error("Release URL is missing or invalid")
-      }
-
-      var directApkUrl: String? = null
-      var apkFileName: String? = null
-      val assets = json.optJSONArray("assets")
-      if (assets != null) {
-        for (i in 0 until assets.length()) {
-          val asset = assets.optJSONObject(i) ?: continue
-          val name = asset.optString("name")
-          val url = asset.optString("browser_download_url")
-          if (name.endsWith(".apk", ignoreCase = true) && isSafeHttpsUrl(url)) {
-            directApkUrl = url
-            apkFileName = name
-            break
-          }
-        }
-      }
-
-      val displayVer = cleanVersion(tag)
-      val currentVer = cleanVersion(BuildConfig.VERSION_NAME)
-      if (!isNewerVersion(candidate = displayVer, current = currentVer)) {
-        return@withContext UpdateCheckState.UpToDate(
-          currentVersion = currentVer,
-          checkedAtMs = System.currentTimeMillis(),
-        )
-      }
-
-      val title = json.optString("name").trim().ifEmpty { "TapCadence v$displayVer" }
-      val rawNotes = json.optString("body").trim()
-      val notes = if (rawNotes.length > 260) rawNotes.take(257) + "..." else rawNotes
-      val publishedAt = json.optString("published_at").take(10)
-
-      UpdateCheckState.UpdateAvailable(
-        ReleaseInfo(
-          tagName = tag,
-          displayVersion = displayVer,
-          title = title,
-          notes = notes,
-          publishedAt = publishedAt,
-          releasePageUrl = releasePageUrl,
-          directApkUrl = directApkUrl,
-          apkFileName = apkFileName,
-        ),
-      )
-    } catch (e: Exception) {
-      UpdateCheckState.Error(e.localizedMessage ?: "Unable to reach release server")
+      HttpResult(code = code, body = body)
     } finally {
       connection?.disconnect()
     }
   }
+
+  private data class HttpResult(val code: Int, val body: String?)
 
   fun openDownloadLink(url: String): Boolean {
     if (!isSafeHttpsUrl(url)) return false
@@ -161,14 +209,36 @@ class AppUpdateManager(private val context: Context) {
   }
 
   companion object {
-    const val DEFAULT_REPO_SLUG = "vaelmir/tapcadence"
+    const val DEFAULT_REPO_SLUG = "Vaelmir/TapCadence"
+    const val DEFAULT_RELEASES_URL = "https://github.com/Vaelmir/TapCadence/releases"
     private const val PREFS_NAME = "tapcadence_update_prefs"
     private const val KEY_REPO_SLUG = "github_repo_slug"
     private const val KEY_AUTO_CHECK = "auto_check_enabled"
     private val REPO_SLUG_REGEX = Regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
+    fun releasesPageUrlFor(slug: String): String {
+      val normalized = normalizeRepoSlug(slug).ifBlank { DEFAULT_REPO_SLUG }
+      return "https://github.com/$normalized/releases"
+    }
+
+    fun pickLatestNonDraftRelease(array: JSONArray): JSONObject? {
+      for (i in 0 until array.length()) {
+        val obj = array.optJSONObject(i) ?: continue
+        if (!obj.optBoolean("draft", false)) {
+          return obj
+        }
+      }
+      return null
+    }
+
     fun normalizeRepoSlug(raw: String): String {
-      val trimmed = raw.trim()
+      val withoutQuery = raw.trim()
+        .substringBefore("?")
+        .substringBefore("#")
+      val trimmed = withoutQuery
+        .removePrefix("https://www.github.com/")
+        .removePrefix("http://www.github.com/")
+        .removePrefix("www.github.com/")
         .removePrefix("https://github.com/")
         .removePrefix("http://github.com/")
         .removePrefix("github.com/")
