@@ -36,7 +36,7 @@ sealed class UpdateCheckState {
 }
 
 data class UpdatePreferences(
-  val repoSlug: String = "",
+  val repoSlug: String = AppUpdateManager.DEFAULT_REPO_SLUG,
   val autoCheckEnabled: Boolean = true,
 )
 
@@ -45,7 +45,8 @@ class AppUpdateManager(private val context: Context) {
   private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
   fun loadPreferences(): UpdatePreferences {
-    val slug = prefs.getString(KEY_REPO_SLUG, "")?.trim().orEmpty()
+    val slug = prefs.getString(KEY_REPO_SLUG, DEFAULT_REPO_SLUG)?.trim().orEmpty()
+      .ifBlank { DEFAULT_REPO_SLUG }
     val autoCheck = prefs.getBoolean(KEY_AUTO_CHECK, true)
     return UpdatePreferences(repoSlug = slug, autoCheckEnabled = autoCheck)
   }
@@ -160,6 +161,7 @@ class AppUpdateManager(private val context: Context) {
   }
 
   companion object {
+    const val DEFAULT_REPO_SLUG = "vaelmir/tapcadence"
     private const val PREFS_NAME = "tapcadence_update_prefs"
     private const val KEY_REPO_SLUG = "github_repo_slug"
     private const val KEY_AUTO_CHECK = "auto_check_enabled"

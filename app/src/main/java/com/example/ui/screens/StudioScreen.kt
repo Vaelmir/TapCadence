@@ -178,30 +178,38 @@ fun StudioScreen(
               val tiers = listOf(
                 Triple("Gentle", 380, 95),
                 Triple("Brisk", 155, 50),
+                Triple("Pulse Surge", 50, 35),
                 Triple("Super Fast", 65, 18),
                 Triple("Ultra Fast", 32, 10),
                 Triple("God Mode", 15, 5),
               )
               tiers.forEach { (label, interval, variance) ->
-                val selected = preset.baseIntervalMs == interval
+                val selected = preset.baseIntervalMs == interval && (label != "Pulse Surge" || preset.burstRestEnabled)
                 FilterChip(
                   selected = selected,
                   onClick = {
-                    val (minH, maxH) = when (interval) {
-                      15 -> 10 to 16
-                      32 -> 14 to 24
-                      65 -> 20 to 36
-                      155 -> 32 to 74
+                    val isPulse = label == "Pulse Surge"
+                    val (minH, maxH) = when (label) {
+                      "God Mode" -> 10 to 16
+                      "Ultra Fast" -> 14 to 24
+                      "Pulse Surge" -> 12 to 20
+                      "Super Fast" -> 20 to 36
+                      "Brisk" -> 32 to 74
                       else -> 48 to 112
                     }
                     onUpdatePreset {
                       it.copy(
+                        distribution = if (isPulse || label == "God Mode") TimingDistribution.UNIFORM else TimingDistribution.GAUSSIAN,
                         baseIntervalMs = interval,
                         intervalVarianceMs = variance,
                         holdDurationMinMs = minH,
                         holdDurationMaxMs = maxH,
-                        burstRestEnabled = interval >= 150,
-                        microDriftEnabled = interval >= 60,
+                        burstRestEnabled = isPulse || interval >= 150,
+                        burstMinTaps = if (isPulse) 15 else it.burstMinTaps,
+                        burstMaxTaps = if (isPulse) 45 else it.burstMaxTaps,
+                        restMinMs = if (isPulse) 1000 else it.restMinMs,
+                        restMaxMs = if (isPulse) 10000 else it.restMaxMs,
+                        microDriftEnabled = isPulse || interval >= 60,
                       )
                     }
                   },
@@ -384,27 +392,42 @@ fun StudioScreen(
                 title = "Taps Per Burst",
                 valueLabel = "${preset.burstMinTaps}–${preset.burstMaxTaps}",
                 value = preset.burstMaxTaps.toFloat(),
-                valueRange = 6f..40f,
+                valueRange = 6f..60f,
                 step = 1f,
                 accentColor = MaterialTheme.colorScheme.secondary,
                 onValueChange = { nextMax ->
                   val maxVal = nextMax.roundToInt().coerceAtLeast(6)
-                  val minVal = (maxVal * 0.6f).roundToInt().coerceIn(3, maxVal - 1)
+                  val minVal = (maxVal * 0.35f).roundToInt().coerceIn(3, maxVal - 1)
                   onUpdatePreset { it.copy(burstMinTaps = minVal, burstMaxTaps = maxVal) }
                 },
                 testTagPrefix = "burst_max",
               )
 
               StudioSliderRow(
-                title = "Rest Pause Duration",
-                valueLabel = "${preset.restMinMs}–${preset.restMaxMs} ms",
+                title = "Rest Min Duration",
+                valueLabel = String.format("%.1f s", preset.restMinMs / 1000f),
+                value = preset.restMinMs.toFloat(),
+                valueRange = 250f..9500f,
+                step = 250f,
+                accentColor = MaterialTheme.colorScheme.secondary,
+                onValueChange = { nextMin ->
+                  val minVal = nextMin.roundToInt().coerceIn(250, 9500)
+                  val maxVal = preset.restMaxMs.coerceAtLeast(minVal)
+                  onUpdatePreset { it.copy(restMinMs = minVal, restMaxMs = maxVal) }
+                },
+                testTagPrefix = "rest_min",
+              )
+
+              StudioSliderRow(
+                title = "Rest Max Duration",
+                valueLabel = String.format("%.1f s", preset.restMaxMs / 1000f),
                 value = preset.restMaxMs.toFloat(),
-                valueRange = 400f..3500f,
-                step = 50f,
+                valueRange = 500f..10000f,
+                step = 250f,
                 accentColor = MaterialTheme.colorScheme.secondary,
                 onValueChange = { nextMax ->
-                  val maxVal = nextMax.roundToInt().coerceAtLeast(400)
-                  val minVal = (maxVal * 0.55f).roundToInt().coerceIn(250, maxVal - 100)
+                  val maxVal = nextMax.roundToInt().coerceIn(500, 10000)
+                  val minVal = preset.restMinMs.coerceAtMost(maxVal)
                   onUpdatePreset { it.copy(restMinMs = minVal, restMaxMs = maxVal) }
                 },
                 testTagPrefix = "rest_max",

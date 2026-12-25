@@ -135,4 +135,32 @@ class NaturalTapEngineTest {
     assertEquals(false, com.example.update.AppUpdateManager.isNewerVersion("1.0.0", "1.0"))
     assertEquals(false, com.example.update.AppUpdateManager.isNewerVersion("0.9.5", "1.0"))
   }
+
+  @Test
+  fun pulseSurgeHasFastBurstsAndOneToTenSecondRests() {
+    val pulseSurge = TapPreset(
+      name = "Pulse Surge",
+      distribution = TimingDistribution.UNIFORM,
+      baseIntervalMs = 50,
+      intervalVarianceMs = 35,
+      holdDurationMinMs = 12,
+      holdDurationMaxMs = 20,
+      burstRestEnabled = true,
+      burstMinTaps = 15,
+      burstMaxTaps = 45,
+      restMinMs = 1000,
+      restMaxMs = 10000,
+    )
+    val engine = NaturalTapEngine(Random(31415))
+    val taps = List(220) { idx ->
+      engine.nextTap(pulseSurge, idx, 1080f, 2400f, 3f)
+    }
+    val burstTaps = taps.filterNot { it.isRestPauseAfter }
+    val restTaps = taps.filter { it.isRestPauseAfter }
+
+    assertTrue("Expected fast burst intervals inside 15..85ms", burstTaps.all { it.delayBeforeNextMs in 15L..85L })
+    assertTrue("Expected varied tap speeds", burstTaps.map { it.delayBeforeNextMs }.toSet().size > 20)
+    assertTrue("Expected at least 3 rest pauses", restTaps.size >= 3)
+    assertTrue("Expected rests inside 1..10s", restTaps.all { it.delayBeforeNextMs in 1000L..10000L })
+  }
 }

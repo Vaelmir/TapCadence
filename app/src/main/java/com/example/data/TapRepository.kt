@@ -29,7 +29,7 @@ class TapRepository(private val dao: TapDao) {
       return
     }
     val existingNames = dao.getAllPresetNames().map { it.lowercase() }.toSet()
-    val requiredNew = setOf("super fast", "ultra fast", "god mode")
+    val requiredNew = setOf("super fast", "ultra fast", "god mode", "pulse surge")
     val missing = starters.filter { it.name.lowercase() in requiredNew && it.name.lowercase() !in existingNames }
     if (missing.isNotEmpty()) {
       dao.insertPresets(missing)

@@ -246,6 +246,32 @@ abstract class TapDatabase : RoomDatabase() {
         ),
         updatedAt = now - 1_000L,
       ),
+      TapPresetEntity(
+        name = "Pulse Surge",
+        category = "Fast",
+        description = "Randomly bursts at 10–30 taps/sec with random 1–10s rest breaks.",
+        distributionName = TimingDistribution.UNIFORM.name,
+        baseIntervalMs = 50,
+        intervalVarianceMs = 35,
+        holdDurationMinMs = 12,
+        holdDurationMaxMs = 20,
+        positionRadiusDp = 12f,
+        microDriftEnabled = true,
+        microDriftDistanceDp = 3f,
+        burstRestEnabled = true,
+        burstMinTaps = 15,
+        burstMaxTaps = 45,
+        restMinMs = 1000,
+        restMaxMs = 10000,
+        stopModeName = StopConditionMode.UNLIMITED.name,
+        stopTapCount = 500,
+        stopDurationSeconds = 60,
+        isFavorite = true,
+        encodedTargets = TargetCodec.encode(
+          listOf(TapTarget(1, "Center", 0.5f, 0.54f)),
+        ),
+        updatedAt = now + 1_000L,
+      ),
     )
   }
 }
