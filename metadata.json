@@ -1,0 +1,6 @@
+{
+  "name": "TapCadence",
+  "description": "Natural touch cadence and accessibility tap automation studio with randomized intervals, organic motion drift, customizable presets, and an interactive practice canvas.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

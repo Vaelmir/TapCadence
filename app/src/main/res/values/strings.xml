@@ -1,0 +1,45 @@
+<resources>
+    <string name="app_name">TapCadence</string>
+    <string name="accessibility_service_label">TapCadence Gesture Service</string>
+    <string name="accessibility_service_description">Dispatches user-configured tap gestures with natural timing variation when you explicitly start an automation session from the floating control bar. This service does not read screen content, capture text, or collect personal data.</string>
+
+    <string name="nav_studio">Studio</string>
+    <string name="nav_sandbox">Sandbox</string>
+    <string name="nav_presets">Presets</string>
+    <string name="nav_activity">Activity</string>
+
+    <string name="service_enabled_title">Gesture Service Ready</string>
+    <string name="service_enabled_subtitle">Official Accessibility gesture dispatch active</string>
+    <string name="service_disabled_title">Enable Gesture Service</string>
+    <string name="service_disabled_subtitle">Required only to dispatch taps outside this app. You can still test freely in Sandbox.</string>
+    <string name="action_enable_service">Set Up</string>
+    <string name="action_launch_overlay">Show Overlay</string>
+    <string name="action_hide_overlay">Hide Overlay</string>
+    <string name="action_start_tap">Start</string>
+    <string name="action_pause_tap">Pause</string>
+    <string name="action_stop_tap">Stop</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_duplicate">Duplicate</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_reset">Reset</string>
+    <string name="action_new_preset">New Preset</string>
+
+    <string name="disclosure_title">Accessibility Service Notice</string>
+    <string name="disclosure_body">TapCadence uses Android\'s official AccessibilityService gesture API exclusively to perform touch gestures that you configure and explicitly start.\n\n• Screen reading is disabled (canRetrieveWindowContent = false)\n• No passwords, messages, or personal data are accessed\n• No stealth or background hiding behavior is used\n• You can stop at any time from the floating bar or System Settings</string>
+    <string name="disclosure_continue">Open Settings</string>
+
+    <string name="cd_toggle_favorite">Toggle favorite preset</string>
+    <string name="cd_more_options">More preset options</string>
+    <string name="cd_decrease_value">Decrease value</string>
+    <string name="cd_increase_value">Increase value</string>
+    <string name="cd_add_target">Add tap target</string>
+    <string name="cd_remove_target">Remove tap target</string>
+    <string name="cd_overlay_drag">Drag floating toolbar</string>
+    <string name="cd_overlay_play">Start or pause gestures</string>
+    <string name="cd_overlay_targets">Show or hide target markers</string>
+    <string name="cd_overlay_close">Close floating toolbar</string>
+    <string name="cd_close_dialog">Close dialog</string>
+    <string name="cd_open_info">Open transparency details</string>
+</resources>
