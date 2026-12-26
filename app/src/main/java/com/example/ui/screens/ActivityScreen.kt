@@ -50,6 +50,7 @@ import com.example.BuildConfig
 import com.example.data.model.TapSession
 import com.example.ui.components.IntervalSparkline
 import com.example.ui.components.MetricPill
+import com.example.update.AppUpdateManager
 import com.example.update.UpdateCheckState
 import com.example.update.UpdatePreferences
 import java.text.SimpleDateFormat
@@ -322,7 +323,10 @@ private fun AppUpdatesCard(
             verticalArrangement = Arrangement.spacedBy(6.dp),
           ) {
             Text(
-              text = "New release: ${release.title} (v${release.displayVersion})",
+              text = buildString {
+                append("New release: ${release.title} (v${release.displayVersion})")
+                if (release.isPreRelease) append(" · Pre-release")
+              },
               style = MaterialTheme.typography.titleSmall,
               color = MaterialTheme.colorScheme.secondary,
             )
@@ -374,8 +378,8 @@ private fun AppUpdatesCard(
       OutlinedTextField(
         value = repoInput,
         onValueChange = { repoInput = it },
-        label = { Text("GitHub releases repo") },
-        placeholder = { Text("owner/TapCadence") },
+        label = { Text("GitHub releases repo or URL") },
+        placeholder = { Text(AppUpdateManager.DEFAULT_RELEASES_URL) },
         singleLine = true,
         modifier = Modifier
           .fillMaxWidth()
@@ -440,6 +444,17 @@ private fun AppUpdatesCard(
             Text("Check Now")
           }
         }
+      }
+
+      TextButton(
+        onClick = { onOpenDownload(AppUpdateManager.releasesPageUrlFor(repoInput)) },
+        modifier = Modifier
+          .fillMaxWidth()
+          .testTag("update_open_releases_page_btn"),
+      ) {
+        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Text("Open Releases Page (${AppUpdateManager.normalizeRepoSlug(repoInput).ifBlank { AppUpdateManager.DEFAULT_REPO_SLUG }})")
       }
     }
   }
